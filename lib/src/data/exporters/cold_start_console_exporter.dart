@@ -23,22 +23,30 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
     ColdStartReport report, {
     required TracerExportLabels labels,
   }) {
-    final buffer = StringBuffer()
-      ..writeln('=== ${labels.reportTitle} ===')
-      ..writeln(
-        '${labels.ttidLabel}: ${_formatOptionalMs(report.ttidMs, labels)} | '
-        '${labels.ttfdLabel}: ${_formatOptionalMs(report.ttfdMs, labels)} | '
-        '${labels.totalLabel}: ${labels.durationFormatter(report.totalDurationMs)}',
-      );
+    final summary = '${labels.ttidLabel}: ${_formatOptionalMs(report.ttidMs, labels)}'
+        '  │  ${labels.ttfdLabel}: ${_formatOptionalMs(report.ttfdMs, labels)}'
+        '  │  ${labels.totalLabel}: ${labels.durationFormatter(report.totalDurationMs)}';
+    final notices = <String>[
+      if (report.truncatedCount > 0)
+        labels.truncatedNoticeBuilder(report.truncatedCount),
+      if (report.spans.isEmpty) labels.notRecordedLabel,
+    ];
 
-    if (report.truncatedCount > 0) {
-      buffer.writeln(labels.truncatedNoticeBuilder(report.truncatedCount));
-    }
-
-    if (report.spans.isEmpty) {
-      buffer.writeln(labels.notRecordedLabel);
-      return buffer.toString().trimRight();
-    }
+    final rows = <List<String>>[
+      for (final span in report.spans)
+        [
+          labels.phaseLabelBuilder(span.phase),
+          span.name,
+          labels.statusLabelBuilder(span.status),
+          span.durationMs != null
+              ? labels.durationFormatter(span.durationMs!)
+              : labels.notRecordedLabel,
+        ],
+    ];
+    final widths = List<int>.generate(
+      4,
+      (c) => rows.fold<int>(0, (m, r) => math.max(m, r[c].length)),
+    );
 
     final maxEndMs = math.max(
       1.0,
@@ -49,24 +57,44 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
     );
     const barWidth = 24;
 
-    for (final span in report.spans) {
-      final phaseText = labels.phaseLabelBuilder(span.phase);
-      final statusText = labels.statusLabelBuilder(span.status);
-      final durationText = span.durationMs != null
-          ? labels.durationFormatter(span.durationMs!)
-          : labels.notRecordedLabel;
+    final lines = <String>[];
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final span = report.spans[i];
       final bar = _buildWaterfallBar(
         startMs: span.startMs,
         durationMs: span.durationMs ?? 0.0,
         maxEndMs: maxEndMs,
         width: barWidth,
       );
-      buffer.writeln(
-        '[$phaseText] ${span.name} ($statusText) |$bar| $durationText',
+      lines.add(
+        '${r[0].padRight(widths[0])}  ${r[1].padRight(widths[1])}  '
+        '${r[2].padRight(widths[2])}  │$bar│  ${r[3].padLeft(widths[3])}',
       );
     }
 
-    return buffer.toString().trimRight();
+    final inner = [
+      labels.reportTitle,
+      summary,
+      ...notices,
+      ...lines,
+    ].fold<int>(0, (m, l) => math.max(m, l.length));
+    String row(String text) => '║ ${text.padRight(inner)} ║';
+    final rule = '═' * (inner + 2);
+
+    final buffer = StringBuffer()
+      ..writeln('╔$rule╗')
+      ..writeln(row(labels.reportTitle))
+      ..writeln('╠$rule╣')
+      ..writeln(row(summary));
+    if (notices.isNotEmpty || lines.isNotEmpty) {
+      buffer.writeln('╟${'─' * (inner + 2)}╢');
+    }
+    for (final line in [...notices, ...lines]) {
+      buffer.writeln(row(line));
+    }
+    buffer.write('╚$rule╝');
+    return buffer.toString();
   }
 
   String _formatOptionalMs(double? ms, TracerExportLabels labels) {
@@ -87,9 +115,9 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
     );
     final endIdx = math.min(width, startIdx + spanSlots);
 
-    final chars = List<String>.filled(width, '.');
+    final chars = List<String>.filled(width, '·');
     for (var i = startIdx; i < endIdx; i++) {
-      chars[i] = '#';
+      chars[i] = '█';
     }
     return chars.join();
   }
