@@ -1,46 +1,42 @@
 import 'dart:math' as math;
 
-import '../../domain/entities/cold_start_report.dart';
-import '../../domain/entities/tracer_export_labels.dart';
-import '../../domain/usecases/export_cold_start_report_usecase.dart';
-import 'cold_start_json_exporter.dart';
+import '../core/cold_start_report.dart';
+import 'tracer_export_labels.dart';
 
 /// Produces readable ASCII waterfall console output using injected [TracerExportLabels].
-final class ColdStartConsoleExporter implements ColdStartReportFormatter {
-  const ColdStartConsoleExporter({
-    this._jsonExporter = const ColdStartJsonExporter(),
-  });
+final class ColdStartConsoleExporter {
+  /// Creates the exporter.
+  const ColdStartConsoleExporter();
 
-  final ColdStartJsonExporter _jsonExporter;
-
-  @override
-  String formatJson(ColdStartReport report) {
-    return _jsonExporter.export(report);
-  }
-
-  @override
-  String formatConsole(
+  /// Renders [report] as a human-readable waterfall.
+  String format(
     ColdStartReport report, {
-    required TracerExportLabels labels,
+    TracerExportLabels labels = const TracerExportLabels.en(),
   }) {
-    final summary = '${labels.ttidLabel}: ${_formatOptionalMs(report.ttidMs, labels)}'
-        '  │  ${labels.ttfdLabel}: ${_formatOptionalMs(report.ttfdMs, labels)}'
-        '  │  ${labels.totalLabel}: ${labels.durationFormatter(report.totalDurationMs)}';
+    final preMain = report.preMainMs;
+    final summary = [
+      if (preMain != null)
+        '${labels.preMain}: ${labels.formatDuration(preMain)}',
+      '${labels.ttid}: ${_formatOptionalMs(report.ttidMs, labels)}',
+      '${labels.ttfd}: ${_formatOptionalMs(report.ttfdMs, labels)}',
+      '${labels.total}: ${labels.formatDuration(report.totalDurationMs)}',
+    ].join('  │  ');
     final notices = <String>[
+      for (final anomaly in report.anomalies) labels.anomalyLabel(anomaly),
       if (report.truncatedCount > 0)
-        labels.truncatedNoticeBuilder(report.truncatedCount),
-      if (report.spans.isEmpty) labels.notRecordedLabel,
+        labels.truncatedNotice(report.truncatedCount),
+      if (report.spans.isEmpty) labels.notRecorded,
     ];
 
     final rows = <List<String>>[
       for (final span in report.spans)
         [
-          labels.phaseLabelBuilder(span.phase),
+          labels.phaseLabel(span.phase),
           span.name,
-          labels.statusLabelBuilder(span.status),
+          labels.statusLabel(span.status),
           span.durationMs != null
-              ? labels.durationFormatter(span.durationMs!)
-              : labels.notRecordedLabel,
+              ? labels.formatDuration(span.durationMs!)
+              : labels.notRecorded,
         ],
     ];
     final widths = List<int>.generate(
@@ -82,11 +78,12 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
     String row(String text) => '║ ${text.padRight(inner)} ║';
     final rule = '═' * (inner + 2);
 
-    final buffer = StringBuffer()
-      ..writeln('╔$rule╗')
-      ..writeln(row(labels.reportTitle))
-      ..writeln('╠$rule╣')
-      ..writeln(row(summary));
+    final buffer =
+        StringBuffer()
+          ..writeln('╔$rule╗')
+          ..writeln(row(labels.reportTitle))
+          ..writeln('╠$rule╣')
+          ..writeln(row(summary));
     if (notices.isNotEmpty || lines.isNotEmpty) {
       buffer.writeln('╟${'─' * (inner + 2)}╢');
     }
@@ -98,8 +95,8 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
   }
 
   String _formatOptionalMs(double? ms, TracerExportLabels labels) {
-    if (ms == null) return labels.notRecordedLabel;
-    return labels.durationFormatter(ms);
+    if (ms == null) return labels.notRecorded;
+    return labels.formatDuration(ms);
   }
 
   String _buildWaterfallBar({
@@ -109,10 +106,7 @@ final class ColdStartConsoleExporter implements ColdStartReportFormatter {
     required int width,
   }) {
     final startIdx = ((startMs / maxEndMs) * width).floor().clamp(0, width - 1);
-    final spanSlots = math.max(
-      1,
-      ((durationMs / maxEndMs) * width).round(),
-    );
+    final spanSlots = math.max(1, ((durationMs / maxEndMs) * width).round());
     final endIdx = math.min(width, startIdx + spanSlots);
 
     final chars = List<String>.filled(width, '·');

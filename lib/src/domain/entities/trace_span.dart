@@ -1,10 +1,20 @@
 import 'cold_start_phase.dart';
 
 /// Lifecycle state of an individual [TraceSpan].
-enum TraceSpanStatus { running, completed, failed }
+enum TraceSpanStatus {
+  /// Started but not yet ended.
+  running,
+
+  /// Ended successfully.
+  completed,
+
+  /// Ended with an error.
+  failed,
+}
 
 /// Immutable trace span recorded during cold start or simulated boot.
 final class TraceSpan {
+  /// Creates a span; times are milliseconds relative to the session start.
   const TraceSpan({
     required this.id,
     required this.name,
@@ -16,17 +26,34 @@ final class TraceSpan {
     this.metadata = const <String, String>{},
   });
 
+  /// Session-unique identifier.
   final String id;
+
+  /// Human-readable span name.
   final String name;
+
+  /// Startup phase this span belongs to.
   final ColdStartPhase phase;
+
+  /// Start time relative to the session start.
   final double startMs;
+
+  /// End time relative to the session start; `null` while running.
   final double? endMs;
+
+  /// `endMs - startMs`; `null` while running.
   final double? durationMs;
+
+  /// Current lifecycle state.
   final TraceSpanStatus status;
+
+  /// Non-PII key/value annotations.
   final Map<String, String> metadata;
 
+  /// Whether the span has ended.
   bool get isCompleted => status != TraceSpanStatus.running;
 
+  /// Returns a copy with the given fields replaced.
   TraceSpan copyWith({
     String? id,
     String? name,

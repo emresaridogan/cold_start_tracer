@@ -3,8 +3,9 @@ import 'package:flutter/widgets.dart';
 import '../controllers/ttfd_controller.dart';
 import 'ttfd_scope.dart';
 
-/// Marks TTFD after the first rendered frame where [isDataReady] is true.
+/// Marks TTFD at the raster end of the first frame where [isDataReady] is true.
 final class TtfdBoundary extends StatefulWidget {
+  /// Creates a boundary; uses [controller] or the nearest [TtfdScope].
   const TtfdBoundary({
     super.key,
     required this.isDataReady,
@@ -13,9 +14,16 @@ final class TtfdBoundary extends StatefulWidget {
     this.spanName,
   });
 
+  /// Whether [child] shows its full, meaningful content.
   final bool isDataReady;
+
+  /// Content to display.
   final Widget child;
+
+  /// Explicit controller; overrides [TtfdScope].
   final TtfdController? controller;
+
+  /// Name of the recorded TTFD span.
   final String? spanName;
 
   @override

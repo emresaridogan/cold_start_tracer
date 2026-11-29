@@ -1,48 +1,71 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import '../../domain/constants/tracer_limits.dart';
+import '../../domain/entities/cold_start_anomaly.dart';
 import '../../domain/entities/cold_start_phase.dart';
 import '../../domain/entities/cold_start_report.dart';
 import '../../domain/entities/trace_span.dart';
 import '../../domain/repositories/cold_start_tracer_repository.dart';
+import '../../domain/repositories/process_start_probe.dart';
 import '../clocks/monotonic_clock.dart';
+import '../probes/platform_process_start_probe.dart';
 
 /// Bounded in-memory [ColdStartTracerRepository] using a monotonic [Stopwatch].
+///
+/// The first [startSession] also reads the OS process start through
+/// [ProcessStartProbe] to fill [ColdStartReport.preMainMs]; later sessions are
+/// not cold starts and leave it `null`.
+///
+/// With [emitTimelineEvents], spans also appear in the DevTools Performance
+/// view (debug/profile builds; no-op in release).
 final class InMemoryColdStartTracer implements ColdStartTracerRepository {
+  /// Creates a tracer.
   InMemoryColdStartTracer({
     MonotonicClock? clock,
+    ProcessStartProbe processStartProbe = const PlatformProcessStartProbe(),
     int maxSpans = TracerLimits.maxSpanCount,
+    bool emitTimelineEvents = true,
   }) : _clock = clock ?? MonotonicClock(),
-       _maxSpans = math.max(1, maxSpans);
+       _processStartProbe = processStartProbe,
+       _maxSpans = math.max(1, maxSpans),
+       _emitTimelineEvents = emitTimelineEvents;
 
   final MonotonicClock _clock;
+  final ProcessStartProbe _processStartProbe;
   final int _maxSpans;
+  final bool _emitTimelineEvents;
   final ListQueue<TraceSpan> _spans = ListQueue<TraceSpan>();
   final Map<String, TraceSpan> _activeSpans = <String, TraceSpan>{};
+  final Map<String, developer.TimelineTask> _timelineTasks =
+      <String, developer.TimelineTask>{};
+  final Set<ColdStartAnomaly> _anomalies = <ColdStartAnomaly>{};
   final StreamController<ColdStartReport> _controller =
       StreamController<ColdStartReport>.broadcast();
 
-  String _sessionStartIso = DateTime.now().toUtc().toIso8601String();
+  DateTime _sessionStart = DateTime.now();
   int _nextSpanSeq = 0;
   int _truncatedCount = 0;
   double? _ttidMs;
   double? _ttfdMs;
+  double? _preMainMs;
+  bool _hasReadProcessStart = false;
   bool _sessionStarted = false;
   bool _isDisposed = false;
 
   @override
   void startSession() {
     if (_isDisposed) return;
-    _sessionStartIso = DateTime.now().toUtc().toIso8601String();
-    _spans.clear();
-    _activeSpans.clear();
-    _truncatedCount = 0;
-    _ttidMs = null;
-    _ttfdMs = null;
-    _sessionStarted = true;
+    _sessionStart = DateTime.now();
     _clock.restart();
+    _clearSession();
+    _sessionStarted = true;
+    if (!_hasReadProcessStart) {
+      _hasReadProcessStart = true;
+      _readPreMain();
+    }
     _emitReport();
   }
 
@@ -75,6 +98,13 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
       metadata: trimmedMetadata,
     );
     _activeSpans[id] = span;
+    if (_emitTimelineEvents) {
+      _timelineTasks[id] = developer.TimelineTask(filterKey: _timelineKey)
+        ..start(
+          sanitizedName,
+          arguments: <String, String>{'phase': phase.name, ...trimmedMetadata},
+        );
+    }
     _emitReport();
     return id;
   }
@@ -92,12 +122,34 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
     final completed = active.copyWith(
       endMs: endMs,
       durationMs: endMs - active.startMs,
-      status: status == TraceSpanStatus.running
-          ? TraceSpanStatus.completed
-          : status,
+      status:
+          status == TraceSpanStatus.running
+              ? TraceSpanStatus.completed
+              : status,
     );
+    _timelineTasks
+        .remove(spanId)
+        ?.finish(arguments: <String, String>{'status': completed.status.name});
     _appendSpan(completed);
     _emitReport();
+  }
+
+  @override
+  T traceSync<T>({
+    required String name,
+    required ColdStartPhase phase,
+    required T Function() action,
+    Map<String, String> metadata = const <String, String>{},
+  }) {
+    final spanId = startSpan(name: name, phase: phase, metadata: metadata);
+    try {
+      final result = action();
+      endSpan(spanId);
+      return result;
+    } catch (_) {
+      endSpan(spanId, status: TraceSpanStatus.failed);
+      rethrow;
+    }
   }
 
   @override
@@ -119,50 +171,22 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
   }
 
   @override
-  void markTtid({String? spanName}) {
+  void markTtid({String? spanName, DateTime? at}) {
     if (_isDisposed || _ttidMs != null) return;
-    if (!_sessionStarted) {
-      startSession();
-    }
-    final nowMs = _clock.elapsedMilliseconds;
-    _ttidMs = nowMs;
-    _appendSpan(
-      TraceSpan(
-        id: 'span_${++_nextSpanSeq}',
-        name: (spanName != null && spanName.trim().isNotEmpty)
-            ? spanName.trim()
-            : ColdStartPhase.ttid.name,
-        phase: ColdStartPhase.ttid,
-        startMs: nowMs,
-        endMs: nowMs,
-        durationMs: 0.0,
-        status: TraceSpanStatus.completed,
-      ),
-    );
+    _ttidMs = _markInstant(ColdStartPhase.ttid, spanName, at);
     _emitReport();
   }
 
   @override
-  void markTtfd({String? spanName}) {
+  void markTtfd({String? spanName, DateTime? at}) {
     if (_isDisposed || _ttfdMs != null) return;
-    if (!_sessionStarted) {
-      startSession();
-    }
-    final nowMs = _clock.elapsedMilliseconds;
-    _ttfdMs = nowMs;
-    _appendSpan(
-      TraceSpan(
-        id: 'span_${++_nextSpanSeq}',
-        name: (spanName != null && spanName.trim().isNotEmpty)
-            ? spanName.trim()
-            : ColdStartPhase.ttfd.name,
-        phase: ColdStartPhase.ttfd,
-        startMs: nowMs,
-        endMs: nowMs,
-        durationMs: 0.0,
-        status: TraceSpanStatus.completed,
-      ),
-    );
+    _ttfdMs = _markInstant(ColdStartPhase.ttfd, spanName, at);
+    _emitReport();
+  }
+
+  @override
+  void markAnomaly(ColdStartAnomaly anomaly) {
+    if (_isDisposed || !_anomalies.add(anomaly)) return;
     _emitReport();
   }
 
@@ -183,11 +207,13 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
     }
 
     return ColdStartReport(
-      processStartTimestampIso: _sessionStartIso,
+      sessionStartTimestampIso: _sessionStart.toUtc().toIso8601String(),
       ttidMs: _ttidMs,
       ttfdMs: _ttfdMs,
       totalDurationMs: maxEnd,
       spans: List<TraceSpan>.unmodifiable(combined),
+      preMainMs: _preMainMs,
+      anomalies: Set<ColdStartAnomaly>.unmodifiable(_anomalies),
       truncatedCount: _truncatedCount,
     );
   }
@@ -198,24 +224,97 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
   @override
   void reset() {
     if (_isDisposed) return;
-    _spans.clear();
-    _activeSpans.clear();
-    _truncatedCount = 0;
-    _ttidMs = null;
-    _ttfdMs = null;
+    _clearSession();
     _sessionStarted = false;
     _clock.stop();
     _emitReport();
   }
 
+  /// Releases resources and closes [watchReport].
   void dispose() {
     if (_isDisposed) return;
+    _clearSession();
     _isDisposed = true;
     _clock.stop();
-    _activeSpans.clear();
-    _spans.clear();
     unawaited(_controller.close());
   }
+
+  static const String _timelineKey = 'cold_start';
+
+  void _clearSession() {
+    for (final task in _timelineTasks.values) {
+      task.finish();
+    }
+    _timelineTasks.clear();
+    _spans.clear();
+    _activeSpans.clear();
+    _anomalies.clear();
+    _truncatedCount = 0;
+    _ttidMs = null;
+    _ttfdMs = null;
+    _preMainMs = null;
+  }
+
+  void _readPreMain() {
+    final info = _processStartProbe.read();
+    if (info.isPrewarmed) {
+      _anomalies.add(ColdStartAnomaly.prewarmed);
+      return;
+    }
+    final processStart = info.startTime;
+    if (processStart == null) return;
+    final preMainMs = _msSinceEpochUs(
+      _sessionStart.microsecondsSinceEpoch,
+      processStart.microsecondsSinceEpoch,
+    );
+    if (preMainMs > TracerLimits.maxPreMainMs) {
+      _anomalies.add(ColdStartAnomaly.preMainTooLong);
+      return;
+    }
+    _preMainMs = math.max(0, preMainMs);
+  }
+
+  double _markInstant(ColdStartPhase phase, String? spanName, DateTime? at) {
+    if (!_sessionStarted) {
+      startSession();
+    }
+    final nowMs = _clock.elapsedMilliseconds;
+    final atMs =
+        at == null
+            ? nowMs
+            : _msSinceEpochUs(
+              at.microsecondsSinceEpoch,
+              _sessionStart.microsecondsSinceEpoch,
+            ).clamp(0.0, nowMs).toDouble();
+    final name =
+        (spanName != null && spanName.trim().isNotEmpty)
+            ? spanName.trim()
+            : phase.name;
+    _appendSpan(
+      TraceSpan(
+        id: 'span_${++_nextSpanSeq}',
+        name: name,
+        phase: phase,
+        startMs: atMs,
+        endMs: atMs,
+        durationMs: 0.0,
+        status: TraceSpanStatus.completed,
+      ),
+    );
+    if (_emitTimelineEvents) {
+      developer.Timeline.instantSync(
+        name,
+        arguments: <String, String>{
+          'phase': phase.name,
+          'ms': atMs.toStringAsFixed(2),
+        },
+      );
+    }
+    return atMs;
+  }
+
+  static double _msSinceEpochUs(int laterUs, int earlierUs) =>
+      (laterUs - earlierUs) / 1000.0;
 
   void _appendSpan(TraceSpan span) {
     if (_spans.length >= _maxSpans) {
