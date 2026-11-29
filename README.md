@@ -4,6 +4,8 @@ Dart ve Flutter uygulamalarında **Cold Start** (soğuk başlatma), **TTID** (*T
 
 ## Özellikler
 
+- **TTID (Time To Initial Display):** Uygulamanın ilk görüntüyü kullanıcıya gösterene kadar geçen süre.
+- **TTFD (Time To Full Display):** Uygulamanın tamamen yüklenip kullanıcı etkileşimine hazır hale gelmesine kadar geçen süre.
 - **Saf Dart Başlangıç Ölçümü:** `WidgetsFlutterBinding.ensureInitialized()` ve `runApp()` çağrılarından önce `main()` içinde başlatılabilir.
 - **Otomatik TTID Yakalama:** `ColdStartTtidObserver` ile ilk çizilen kare (*first frame*) otomatik olarak kaydedilir.
 - **Bildirimsel TTFD Sınırı:** `TtfdScope`, `TtfdController` ve `TtfdBoundary` ile ilk anlamlı verinin ekrana basıldığı anı tek seferlik ve güvenli biçimde işaretler.
@@ -169,6 +171,42 @@ final consoleReport = exportUseCase.exportConsole(
     truncatedNoticeBuilder: (count) => '$count eski kayıt bellek sınırı nedeniyle kırpıldı.',
   ),
 );
+```
+
+Konsol çıktısı örneği:
+
+```text
+Cold Start Raporu
+
+TTID: 120.5 ms
+TTFD: 350.2 ms
+Toplam: 470.7 ms
+
+Aşamalar:
+ - app_bootstrap: 50.1 ms
+ - flutter_binding: 30.2 ms
+ - first_frame_ttid: 120.5 ms
+ - home_screen_ttfd: 350.2 ms
+
+Durumlar:
+ - app_bootstrap: tamamlandı
+ - flutter_binding: tamamlandı
+ - first_frame_ttid: tamamlandı
+ - home_screen_ttfd: tamamlandı
+
+Not: 2 eski kayıt bellek sınırı nedeniyle kırpıldı.
+```
+
+Temsili bir konsol raporu örneği:
+
+```text
+TTID: 3942.7 ms | TTFD: 12446.6 ms | Total: 12446.6 ms
+            [binding] flutter_binding (completed) |#.......................| 50.5 ms
+            [bootstrap] offline_services (completed) |######..................| 3189.1 ms
+            [bootstrap] restore_preferences (completed) |......#.................| 12.4 ms
+            [custom] app_startup (completed) |......#################.| 8807.0 ms
+            [ttid] splash (completed) |.......#................| 0.0 ms
+            [ttfd] app_ready (completed) |.......................#| 0.0 ms
 ```
 
 ## Mimari Yapı
