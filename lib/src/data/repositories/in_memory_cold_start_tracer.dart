@@ -14,8 +14,8 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
   InMemoryColdStartTracer({
     MonotonicClock? clock,
     int maxSpans = TracerLimits.maxSpanCount,
-  })  : _clock = clock ?? MonotonicClock(),
-        _maxSpans = math.max(1, maxSpans);
+  }) : _clock = clock ?? MonotonicClock(),
+       _maxSpans = math.max(1, maxSpans);
 
   final MonotonicClock _clock;
   final int _maxSpans;
@@ -38,7 +38,6 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
     _sessionStartIso = DateTime.now().toUtc().toIso8601String();
     _spans.clear();
     _activeSpans.clear();
-    _nextSpanSeq = 0;
     _truncatedCount = 0;
     _ttidMs = null;
     _ttfdMs = null;
@@ -57,6 +56,11 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
     if (!_sessionStarted) {
       startSession();
     }
+    if (_activeSpans.length >= _maxSpans) {
+      _truncatedCount++;
+      _emitReport();
+      return '';
+    }
     final sanitizedName = name.trim().isEmpty ? phase.name : name.trim();
     final id = 'span_${++_nextSpanSeq}';
     final startMs = _clock.elapsedMilliseconds;
@@ -71,6 +75,7 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
       metadata: trimmedMetadata,
     );
     _activeSpans[id] = span;
+    _emitReport();
     return id;
   }
 
@@ -195,7 +200,6 @@ final class InMemoryColdStartTracer implements ColdStartTracerRepository {
     if (_isDisposed) return;
     _spans.clear();
     _activeSpans.clear();
-    _nextSpanSeq = 0;
     _truncatedCount = 0;
     _ttidMs = null;
     _ttfdMs = null;

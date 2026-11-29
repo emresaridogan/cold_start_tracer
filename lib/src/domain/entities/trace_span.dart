@@ -1,11 +1,7 @@
 import 'cold_start_phase.dart';
 
 /// Lifecycle state of an individual [TraceSpan].
-enum TraceSpanStatus {
-  running,
-  completed,
-  failed,
-}
+enum TraceSpanStatus { running, completed, failed }
 
 /// Immutable trace span recorded during cold start or simulated boot.
 final class TraceSpan {
@@ -69,17 +65,17 @@ final class TraceSpan {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        name,
-        phase,
-        startMs,
-        endMs,
-        durationMs,
-        status,
-        Object.hashAll(
-          metadata.entries.map((e) => Object.hash(e.key, e.value)),
-        ),
-      );
+    id,
+    name,
+    phase,
+    startMs,
+    endMs,
+    durationMs,
+    status,
+    Object.hashAllUnordered(
+      metadata.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
 
   static bool _mapEquals(Map<String, String> a, Map<String, String> b) {
     if (identical(a, b)) return true;
