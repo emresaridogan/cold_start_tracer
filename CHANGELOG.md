@@ -2,13 +2,13 @@
 
 Initial release.
 
-- True cold start in pure Dart: `preMainMs` (OS process creation to `main()`) via `sysctl` on iOS/macOS and `/proc` on Android/Linux. No native plugin code.
-- Raster-accurate TTID and TTFD from engine `FrameTiming` wall-clock stamps, not frame build callbacks.
-- `ttidFromProcessStartMs` / `ttfdFromProcessStartMs` for the cold start numbers users actually feel.
-- Reliability flags: iOS prewarming, backgrounding during startup, implausible pre-main (`ColdStartAnomaly`, `isReliable`).
-- Custom span waterfall with `startSpan`/`endSpan`, `traceSync` and `traceAsync`.
-- Exporters: JSON (analytics-ready), console waterfall, Chrome Trace Event / Perfetto.
-- Spans show up in the DevTools Performance view.
-- `ColdStartBudget` for regression checks in tests and CI.
-- Declarative TTFD with `TtfdScope` / `TtfdBoundary` / `TtfdController`.
-- Bounded memory, zero dependencies beyond Flutter, all six platforms.
+- **True cold start in pure Dart:** `preMainMs` (OS process creation to `main()`) via `sysctl` on iOS/macOS and `/proc` + `CLOCK_BOOTTIME` on Android/Linux via `dart:ffi`. No native plugin code.
+- **Raster-accurate TTID and TTFD:** Engine `FrameTiming` wall-clock stamps (`ttidFromProcessStartMs` / `ttfdFromProcessStartMs`), not frame build callbacks.
+- **Reliability flags:** iOS prewarming, backgrounding during startup, and implausible pre-main (`ColdStartAnomaly`, `isReliable`).
+- **Custom span waterfall & minimal mode:** `startSpan`/`endSpan`, `traceSync`, `traceAsync`, plus DevTools Timeline events, or TTID/TTFD-only tracking without custom spans (`TtfdScope` / `TtfdBoundary` / `TtfdController`).
+- **One-command Android CLI (`dart run cold_start_tracer`):**
+  - `run`: Builds/installs Android APK with `--dart-define=COLD_START_TRACER_CLI=true`, captures chunked `logcat` reports automatically (or falls back to zero-setup Android OS `TotalTime`/`Displayed`/`Fully drawn` in Basic mode), and opens an offline HTML report.
+  - `compare`: Alternating ABBA A/B comparison across two APKs (auto `uninstall + install` on package switch), two installed packages, or two JSON files — with screen-recorded Visual TTFD, configurable filmstrip (`--record-seconds`, `--frame-interval`), and English/Turkish (`--lang en|tr`) HTML reports.
+  - `report`: Renders HTML offline from saved single, multi-run, or comparison JSON with `--baseline` diffing and `--budget` CI gating (exit code `1` on violations).
+- **Exporters:** Self-contained HTML (`ColdStartHtmlExporter`, `ColdStartComparisonHtmlExporter`), JSON (`ColdStartJsonExporter` encode & decode), console waterfall (`ColdStartConsoleExporter`), and Chrome Trace Event / Perfetto (`ColdStartTraceEventExporter`).
+- **Production-safe:** Bounded memory, zero dependencies beyond the Flutter SDK.
