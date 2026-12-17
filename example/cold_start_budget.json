@@ -1,0 +1,10 @@
+{
+  "stat": "p50",
+  "preMainMs": 450,
+  "ttidFromProcessStartMs": 1200,
+  "ttfdFromProcessStartMs": 2200,
+  "osTotalTimeMs": 1200,
+  "spanMs": {
+    "load_feed": 600
+  }
+}

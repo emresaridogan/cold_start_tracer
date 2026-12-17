@@ -5,3 +5,5 @@ pubspec.lock
 .DS_Store
 coverage/
 doc/api/
+cold_start_report/
+*.apk

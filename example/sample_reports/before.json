@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "generatedAtIso": "2026-12-16T10:00:00.000Z",
+  "mode": "full",
+  "requestedRuns": 3,
+  "requestedWarmup": 1,
+  "environment": {
+    "platform": "android",
+    "deviceId": "emulator-5554",
+    "deviceManufacturer": "Google",
+    "deviceModel": "Pixel 9a",
+    "osVersion": "15",
+    "apiLevel": 35,
+    "abi": "arm64-v8a",
+    "isEmulator": true,
+    "buildMode": "release",
+    "packageName": "dev.coldstarttracer.cold_start_tracer_example",
+    "activityName": "dev.coldstarttracer.cold_start_tracer_example/.MainActivity",
+    "gitBranch": "main",
+    "gitCommit": "a1b2c3d"
+  },
+  "runs": [
+    {
+      "index": 1,
+      "isWarmup": true,
+      "launchState": "COLD",
+      "osTotalTimeMs": 890,
+      "report": {
+        "sessionStartTimestampIso": "2026-12-16T10:00:00.000Z",
+        "preMainMs": 310,
+        "ttidMs": 165,
+        "ttfdMs": 1950,
+        "ttidFromProcessStartMs": 475,
+        "ttfdFromProcessStartMs": 2260,
+        "totalDurationMs": 1950,
+        "anomalies": [],
+        "truncatedCount": 0,
+        "spans": []
+      }
+    },
+    {
+      "index": 1,
+      "isWarmup": false,
+      "launchState": "COLD",
+      "osTotalTimeMs": 640,
+      "report": {
+        "sessionStartTimestampIso": "2026-12-16T10:00:10.000Z",
+        "preMainMs": 240,
+        "ttidMs": 125,
+        "ttfdMs": 1840,
+        "ttidFromProcessStartMs": 365,
+        "ttfdFromProcessStartMs": 2080,
+        "totalDurationMs": 1840,
+        "anomalies": [],
+        "truncatedCount": 0,
+        "spans": [
+          {"id": "span_1", "name": "flutter_binding", "phase": "binding", "startMs": 0, "endMs": 16, "durationMs": 16, "status": "completed"},
+          {"id": "span_2", "name": "bootstrap_config", "phase": "bootstrap", "startMs": 18, "endMs": 62, "durationMs": 44, "status": "completed"},
+          {"id": "span_3", "name": "first_frame", "phase": "ttid", "startMs": 125, "endMs": 125, "durationMs": 0, "status": "completed"},
+          {"id": "span_4", "name": "load_feed", "phase": "custom", "startMs": 64, "endMs": 1820, "durationMs": 1756, "status": "completed", "metadata": {"delayMs": "1800"}},
+          {"id": "span_5", "name": "feed_ttfd", "phase": "ttfd", "startMs": 1840, "endMs": 1840, "durationMs": 0, "status": "completed"}
+        ]
+      }
+    },
+    {
+      "index": 2,
+      "isWarmup": false,
+      "launchState": "COLD",
+      "osTotalTimeMs": 660,
+      "report": {
+        "sessionStartTimestampIso": "2026-12-16T10:00:20.000Z",
+        "preMainMs": 250,
+        "ttidMs": 130,
+        "ttfdMs": 1880,
+        "ttidFromProcessStartMs": 380,
+        "ttfdFromProcessStartMs": 2130,
+        "totalDurationMs": 1880,
+        "anomalies": [],
+        "truncatedCount": 0,
+        "spans": [
+          {"id": "span_1", "name": "flutter_binding", "phase": "binding", "startMs": 0, "endMs": 17, "durationMs": 17, "status": "completed"},
+          {"id": "span_2", "name": "bootstrap_config", "phase": "bootstrap", "startMs": 19, "endMs": 65, "durationMs": 46, "status": "completed"},
+          {"id": "span_3", "name": "first_frame", "phase": "ttid", "startMs": 130, "endMs": 130, "durationMs": 0, "status": "completed"},
+          {"id": "span_4", "name": "load_feed", "phase": "custom", "startMs": 66, "endMs": 1860, "durationMs": 1794, "status": "completed", "metadata": {"delayMs": "1800"}},
+          {"id": "span_5", "name": "feed_ttfd", "phase": "ttfd", "startMs": 1880, "endMs": 1880, "durationMs": 0, "status": "completed"}
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "isWarmup": false,
+      "launchState": "COLD",
+      "osTotalTimeMs": 695,
+      "report": {
+        "sessionStartTimestampIso": "2026-12-16T10:00:30.000Z",
+        "preMainMs": 265,
+        "ttidMs": 140,
+        "ttfdMs": 1930,
+        "ttidFromProcessStartMs": 405,
+        "ttfdFromProcessStartMs": 2195,
+        "totalDurationMs": 1930,
+        "anomalies": [],
+        "truncatedCount": 0,
+        "spans": [
+          {"id": "span_1", "name": "flutter_binding", "phase": "binding", "startMs": 0, "endMs": 18, "durationMs": 18, "status": "completed"},
+          {"id": "span_2", "name": "bootstrap_config", "phase": "bootstrap", "startMs": 20, "endMs": 68, "durationMs": 48, "status": "completed"},
+          {"id": "span_3", "name": "first_frame", "phase": "ttid", "startMs": 140, "endMs": 140, "durationMs": 0, "status": "completed"},
+          {"id": "span_4", "name": "load_feed", "phase": "custom", "startMs": 70, "endMs": 1910, "durationMs": 1840, "status": "completed", "metadata": {"delayMs": "1800"}},
+          {"id": "span_5", "name": "feed_ttfd", "phase": "ttfd", "startMs": 1930, "endMs": 1930, "durationMs": 0, "status": "completed"}
+        ]
+      }
+    }
+  ]
+}
