@@ -25,7 +25,10 @@ ComparisonLanguage parseComparisonLanguage(String raw) {
 
 /// How an A/B comparison was executed.
 enum ComparisonSchedule {
-  /// Alternating ABBA (`A, B, B, A, ...`) live measurement to cancel thermal drift.
+  /// Sequential live measurement: all Before runs finish first, then all After runs.
+  sequential,
+
+  /// Alternating ABBA (`A, B, B, A, ...`) live measurement (legacy JSON compatibility).
   abba,
 
   /// Offline comparison built from two saved JSON reports.
@@ -116,7 +119,7 @@ final class ColdStartComparisonReport {
     this.subtitle,
     this.beforeLabel = 'Before',
     this.afterLabel = 'After',
-    this.schedule = ComparisonSchedule.abba,
+    this.schedule = ComparisonSchedule.sequential,
     this.frameIntervalSeconds = 0.5,
     this.recordSeconds = 8.0,
     this.schemaVersion = currentSchemaVersion,
@@ -143,7 +146,7 @@ final class ColdStartComparisonReport {
   /// Label for the candidate / "after" variant (e.g. `New build`).
   final String afterLabel;
 
-  /// Measurement schedule (`abba` or `offline`).
+  /// Measurement schedule (`sequential`, `abba`, or `offline`).
   final ComparisonSchedule schedule;
 
   /// Filmstrip spacing in seconds (default `0.5`).
@@ -157,6 +160,15 @@ final class ColdStartComparisonReport {
 
   /// New-build benchmark measurements.
   final ColdStartBenchmarkReport after;
+
+  /// Generates a sequential schedule of length `2 * runsPerVariant`:
+  /// all Before (`false`) runs first, followed by all After (`true`) runs.
+  static List<bool> buildSequentialSchedule(int runsPerVariant) {
+    return List<bool>.unmodifiable(<bool>[
+      for (var i = 0; i < runsPerVariant; i++) false,
+      for (var i = 0; i < runsPerVariant; i++) true,
+    ]);
+  }
 
   /// Generates an alternating ABBA sequence of length `2 * runsPerVariant`.
   ///
@@ -317,10 +329,11 @@ final class ColdStartComparisonReport {
     }
 
     final scheduleRaw = map['schedule'];
-    final schedule =
-        scheduleRaw == 'offline'
-            ? ComparisonSchedule.offline
-            : ComparisonSchedule.abba;
+    final schedule = switch (scheduleRaw) {
+      'offline' => ComparisonSchedule.offline,
+      'abba' => ComparisonSchedule.abba,
+      _ => ComparisonSchedule.sequential,
+    };
     final intervalRaw = map['frameIntervalSeconds'];
     final recordRaw = map['recordSeconds'];
     final schemaRaw = map['schemaVersion'];

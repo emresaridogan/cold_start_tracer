@@ -12,6 +12,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ColdStartComparisonReport', () {
+    test('buildSequentialSchedule runs all Before before all After', () {
+      expect(ColdStartComparisonReport.buildSequentialSchedule(1), [
+        false,
+        true,
+      ]);
+      expect(ColdStartComparisonReport.buildSequentialSchedule(3), [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+      ]);
+    });
+
     test('buildAbbaSchedule generates balanced alternating ABBA order', () {
       expect(ColdStartComparisonReport.buildAbbaSchedule(1), [false, true]);
       expect(ColdStartComparisonReport.buildAbbaSchedule(2), [
@@ -201,7 +216,7 @@ void main() {
     });
   });
 
-  group('Compare CLI & ABBA Executor', () {
+  group('Compare CLI & Executor', () {
     late Directory tempDir;
 
     setUp(() {
@@ -266,10 +281,11 @@ void main() {
     );
 
     test(
-      'CompareExecutor runs ABBA and auto uninstall+installs only on APK switch',
+      'CompareExecutor finishes all Before runs first, then switches once to After',
       () async {
         final adb = _RecordingAdbClient();
         final analyzer = _FakeAnalyzer();
+        final order = <String>[];
         final executor = CompareExecutor(
           adb: adb,
           screenAnalyzer: analyzer,
@@ -297,33 +313,46 @@ void main() {
           requestedMode: CliRunMode.basic,
           waitFor: CliWaitFor.auto,
           runsPerVariant: 2,
-          warmupPerVariant: 0,
+          warmupPerVariant: 1,
           ttfdTimeout: const Duration(milliseconds: 20),
           timeout: const Duration(seconds: 1),
           clearData: false,
           captureFilmstrip: true,
           recordSeconds: 0.01,
           frameIntervalSeconds: 0.5,
+          onRunCompleted: ({
+            required isAfter,
+            required label,
+            required entry,
+            required mode,
+            required completedLaunches,
+            required totalPlannedLaunches,
+          }) {
+            order.add(
+              '${isAfter ? 'AFTER' : 'BEFORE'} '
+              '${entry.isWarmup ? 'W#${entry.index}' : '#${entry.index}'}',
+            );
+          },
         );
 
-        // ABBA for 2 runs = [before, after, after, before]:
-        // Switches happen at turn 1 (install before), turn 2 (switch to after),
-        // turn 3 (SAME as turn 2 -> NO reinstall!), turn 4 (switch to before).
-        expect(adb.installedApks, [
-          '/tmp/store.apk',
-          '/tmp/new.apk',
-          '/tmp/store.apk',
+        // Exact sequential order: all Before runs first, then all After runs.
+        expect(order, [
+          'BEFORE W#1',
+          'BEFORE #1',
+          'BEFORE #2',
+          'AFTER W#1',
+          'AFTER #1',
+          'AFTER #2',
         ]);
-        expect(adb.uninstalledPackages, [
-          'com.same.app',
-          'com.same.app',
-          'com.same.app',
-        ]);
-        expect(result.before.runs, hasLength(2));
-        expect(result.after.runs, hasLength(2));
+        // Only 2 installs total (once for Before, once when switching to After).
+        expect(adb.installedApks, ['/tmp/store.apk', '/tmp/new.apk']);
+        expect(adb.uninstalledPackages, ['com.same.app', 'com.same.app']);
+        expect(result.schedule, ComparisonSchedule.sequential);
+        expect(result.before.runs, hasLength(3));
+        expect(result.after.runs, hasLength(3));
         expect(result.before.summary.visualTtfdMs!.p50, 6000);
         expect(result.after.summary.visualTtfdMs!.p50, 4600);
-        expect(result.before.runs.first.filmstrip, hasLength(2));
+        expect(result.before.runs[1].filmstrip, hasLength(2));
       },
     );
 
@@ -419,8 +448,9 @@ final class _FakeAnalyzer implements ScreenRecordingAnalyzer {
     int thumbnailWidth = 220,
   }) async {
     _calls++;
-    // Turn 1 & 4 are Before (6000ms), turn 2 & 3 are After (4600ms) in ABBA.
-    final isAfter = _calls == 2 || _calls == 3;
+    // Sequential: first 2 measured filmstrip calls are Before (6000ms),
+    // next 2 measured filmstrip calls are After (4600ms).
+    final isAfter = _calls > 2;
     return ScreenRecordingAnalysis(
       visualTtfdMs: isAfter ? 4600 : 6000,
       launchStartOffsetMs: 300,

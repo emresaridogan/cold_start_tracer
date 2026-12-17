@@ -551,6 +551,7 @@ table.cmp-table {
       rowTtidAm: 'TTID (am TotalTime)',
       rowTtidTracer: 'TTID',
       rowPreMain: 'Pre-main',
+      schedSequential: 'sequential (Before → After)',
       schedAbba: 'alternating (ABBA) A/B',
       schedOffline: 'offline comparison',
       runsCount: function (a, b) { return a + '/' + b + ' runs'; },
@@ -602,6 +603,7 @@ table.cmp-table {
       rowTtidAm: 'TTID (am TotalTime)',
       rowTtidTracer: 'TTID',
       rowPreMain: 'Pre-main',
+      schedSequential: 'sıralı (Önce → Sonra)',
       schedAbba: 'dönüşümlü (ABBA) A/B',
       schedOffline: 'çevrimdışı karşılaştırma',
       runsCount: function (a, b) { return a + '/' + b + ' ölçüm'; },
@@ -736,7 +738,11 @@ table.cmp-table {
     const bCount = (before.summary && before.summary.measuredRuns) || beforeRuns.filter(function (r) { return !r.isWarmup; }).length;
     const aCount = (after.summary && after.summary.measuredRuns) || afterRuns.filter(function (r) { return !r.isWarmup; }).length;
     parts.push(T.runsCount(bCount, aCount));
-    parts.push(cmp.schedule === 'abba' ? T.schedAbba : T.schedOffline);
+    parts.push(
+      cmp.schedule === 'abba'
+        ? T.schedAbba
+        : (cmp.schedule === 'offline' ? T.schedOffline : T.schedSequential)
+    );
     if (cmp.subtitle) parts.push(cmp.subtitle);
 
     let html = '<header class="top-bar"><div>';

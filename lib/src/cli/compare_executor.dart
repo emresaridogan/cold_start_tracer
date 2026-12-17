@@ -32,7 +32,7 @@ final class CompareTarget {
   final String? apkPath;
 }
 
-/// Callback invoked after each launch during ABBA comparison.
+/// Callback invoked after each launch during Before-vs-After comparison.
 typedef CompareProgressCallback =
     void Function({
       required bool isAfter,
@@ -46,9 +46,9 @@ typedef CompareProgressCallback =
 /// Callback invoked when switching APKs on-device.
 typedef CompareSwitchCallback = void Function(String message);
 
-/// Executes an alternating ABBA Before-vs-After comparison on Android.
+/// Executes a sequential Before-then-After comparison on Android.
 final class CompareExecutor {
-  /// Creates an ABBA comparison executor.
+  /// Creates a comparison executor.
   CompareExecutor({
     required this.adb,
     ScreenRecordingAnalyzer? screenAnalyzer,
@@ -74,7 +74,8 @@ final class CompareExecutor {
     await _benchmarkExecutor.cancel();
   }
 
-  /// Runs warmup + alternating ABBA launches for [beforeTarget] and [afterTarget].
+  /// Runs all [beforeTarget] launches (warmup + measured) first, then switches
+  /// to [afterTarget] and runs all its launches (warmup + measured).
   Future<ColdStartComparisonReport> execute({
     required String deviceId,
     required CompareTarget beforeTarget,
@@ -210,24 +211,24 @@ final class CompareExecutor {
       );
     }
 
-    // Warmup runs first (kept separated by variant to avoid extra reinstalls).
+    // Phase 1: complete all Before runs (warmup + measured) first.
     for (var w = 1; w <= warmupPerVariant; w++) {
+      if (_cancelled) break;
       await launchVariant(isAfter: false, index: w, isWarmup: true);
     }
-    for (var w = 1; w <= warmupPerVariant; w++) {
-      await launchVariant(isAfter: true, index: w, isWarmup: true);
+    for (var r = 1; r <= runsPerVariant; r++) {
+      if (_cancelled) break;
+      await launchVariant(isAfter: false, index: r, isWarmup: false);
     }
 
-    // Alternating ABBA schedule: A, B, B, A, A, B, B, A...
-    final schedule = ColdStartComparisonReport.buildAbbaSchedule(
-      runsPerVariant,
-    );
-    var beforeNum = 0;
-    var afterNum = 0;
-    for (final isAfter in schedule) {
+    // Phase 2: switch once and complete all After runs (warmup + measured).
+    for (var w = 1; w <= warmupPerVariant; w++) {
       if (_cancelled) break;
-      final idx = isAfter ? ++afterNum : ++beforeNum;
-      await launchVariant(isAfter: isAfter, index: idx, isWarmup: false);
+      await launchVariant(isAfter: true, index: w, isWarmup: true);
+    }
+    for (var r = 1; r <= runsPerVariant; r++) {
+      if (_cancelled) break;
+      await launchVariant(isAfter: true, index: r, isWarmup: false);
     }
 
     final nowIso = DateTime.now().toUtc().toIso8601String();
@@ -262,7 +263,7 @@ final class CompareExecutor {
       subtitle: subtitle,
       beforeLabel: beforeTarget.label,
       afterLabel: afterTarget.label,
-      schedule: ComparisonSchedule.abba,
+      schedule: ComparisonSchedule.sequential,
       frameIntervalSeconds: frameIntervalSeconds,
       recordSeconds: recordSeconds,
       before: beforeBench,

@@ -6,7 +6,7 @@ enum CliCommand {
   /// Build/launch the Android app, measure cold starts, and emit JSON + HTML.
   run,
 
-  /// Run Before-vs-After ABBA comparison (two APKs, two packages, or two JSONs).
+  /// Run sequential Before-vs-After comparison (two APKs, two packages, or two JSONs).
   compare,
 
   /// Convert an existing JSON report into HTML (with optional baseline/budget).
@@ -299,7 +299,7 @@ Usage:
 
 Commands:
   run                Build, launch on Android, measure cold starts, and emit HTML + JSON (default)
-  compare            Before-vs-After ABBA A/B comparison with filmstrip & Visual TTFD
+  compare            Before-vs-After comparison (Before runs first, then After) with filmstrip & Visual TTFD
   report <file>      Render HTML from a saved JSON report (single, multi-run, or comparison JSON)
 
 Compare options:

@@ -188,7 +188,7 @@ final class CliRunner {
         );
       }
 
-      // 2. Live Android ABBA comparison (two APKs or two installed packages).
+      // 2. Live Android sequential comparison (two APKs or two installed packages).
       _validateOptionalInputFiles(options);
       final adb = _adbClient ?? ProcessAdbClient();
       final projectDir = options.projectDir ?? Directory.current.path;
@@ -342,7 +342,7 @@ final class CliRunner {
       final captureFilmstrip = options.filmstrip ?? true;
       _out.writeln(
         'Comparing "$beforeLabel" ($beforePkg) vs "$afterLabel" ($afterPkg) '
-        '— ${options.runs} run${options.runs == 1 ? '' : 's'}/build (ABBA)'
+        '— ${options.runs} run${options.runs == 1 ? '' : 's'}/build (Before → After)'
         '${captureFilmstrip ? ', filmstrip ${options.recordSeconds.toStringAsFixed(0)}s @ ${options.frameIntervalSeconds}s' : ''}...',
       );
 
