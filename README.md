@@ -7,7 +7,7 @@
 
 Measures from the moment the OS created your process to the frame the GPU
 actually finished, breaks the time in between into a waterfall (or tracks TTID
-& TTFD alone), compares Before-vs-After builds with alternating ABBA runs and
+& TTFD alone), compares Before-vs-After builds sequentially with
 screen-recorded filmstrips, and exports self-contained HTML reports and CI
 budget gates.
 
@@ -35,7 +35,7 @@ budget gates.
 | Where the time went | one number | **waterfall of your own spans** |
 | Native code / plugin setup | none | **none** — pure Dart + `dart:ffi` |
 | One-command Android benchmark & HTML | — | **`dart run cold_start_tracer`** |
-| Before vs After A/B filmstrip compare | — | **ABBA + Visual TTFD (`compare`)** |
+| Before vs After A/B filmstrip compare | — | **Before → After + Visual TTFD (`compare`)** |
 | Perfetto / DevTools | — | **trace export + Timeline events** |
 | Regression gate in CI | — | **`ColdStartBudget` + CLI exit codes** |
 
@@ -51,8 +51,8 @@ budget gates.
   `ColdStartAnomaly` instead of polluting your percentiles.
 - **One-command Android CLI & HTML reports.** Run `dart run cold_start_tracer`
   to build, launch on Android, and open a self-contained offline HTML report —
-  even with **zero app setup** (Basic OS mode) or **Before vs After ABBA
-  filmstrip comparison** (`compare`).
+  even with **zero app setup** (Basic OS mode) or **Before vs After filmstrip
+  comparison** (`compare`).
 - **Vendor-neutral.** Reports go nowhere by default. Send the JSON map to
   Firebase Analytics, Datadog, Sentry, your backend, or a log line.
 - **Production-safe.** Zero third-party dependencies beyond Flutter, bounded
@@ -76,7 +76,7 @@ flutter pub add cold_start_tracer
 ```
 
 Or if you only want to run the Android CLI in CI/dev without keeping runtime
-tracing in production, add it under `dev_dependencies` (Basic OS mode & ABBA
+tracing in production, add it under `dev_dependencies` (Basic OS mode &
 `compare` work with zero code changes).
 
 ## Quick start (in-app tracing)
@@ -173,12 +173,12 @@ dart run cold_start_tracer --no-open
 ### Before vs After A/B comparison (`compare`)
 
 Compare a store APK vs a new build, two installed packages, or two saved JSON
-reports using alternating **ABBA** launches (`A, B, B, A, ...` to cancel thermal
-drift), Android `screenrecord` filmstrip thumbnails, zero-code **Visual TTFD**,
-and `--lang en|tr` HTML output:
+reports — finishing all **Before** runs first, then switching once to run all
+**After** runs — with Android `screenrecord` filmstrip thumbnails, zero-code
+**Visual TTFD**, and `--lang en|tr` HTML output:
 
 ```bash
-# Two APKs (auto uninstall + install when sharing the same applicationId)
+# Two APKs (auto uninstall + install once when switching from Before to After)
 dart run cold_start_tracer compare \
   --before store.apk \
   --after build/app/outputs/flutter-apk/app-release.apk \
@@ -192,7 +192,7 @@ dart run cold_start_tracer compare \
 # Store APK vs current Flutter project (builds current project automatically)
 dart run cold_start_tracer compare --before store.apk --runs 5
 
-# Two already-installed packages (no reinstall between ABBA turns)
+# Two already-installed packages (no reinstall needed)
 dart run cold_start_tracer compare \
   --before-package com.example.app \
   --after-package com.example.app.dev \
@@ -390,7 +390,7 @@ flowchart LR
   T -->|getReport / watchReport| R[ColdStartReport]
   R --> X["Exporters<br/>HTML, console, JSON, Perfetto"]
   R --> G["ColdStartBudget<br/>CI limits"]
-  CLI["CLI (run / compare / report)<br/>ADB + ABBA + screenrecord"] --> X
+  CLI["CLI (run / compare / report)<br/>ADB + screenrecord"] --> X
 ```
 
 ```text
@@ -400,7 +400,7 @@ lib/src/
 ├── core/                    ColdStartTracer, ColdStartReport, TraceSpan, ColdStartBudget
 ├── process_start/           ProcessStartProbe and its per-platform readers
 ├── flutter/                 ColdStartTtidObserver, TtfdController, TtfdScope, TtfdBoundary
-├── export/                  HTML (single + ABBA compare), console, JSON, Perfetto exporters
+├── export/                  HTML (single + Before/After compare), console, JSON, Perfetto exporters
 └── cli/                     ADB runner, APK/Gradle discovery, screenrecord analyzer, budgets
 ```
 

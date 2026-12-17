@@ -59,9 +59,9 @@ dart run cold_start_tracer run \
   --output cold_start_report/basic.html
 ```
 
-## 5. Before vs After ABBA A/B comparison (live Android + Filmstrip)
+## 5. Before vs After A/B comparison (live Android + Filmstrip)
 
-Build a simulated "slow" APK and a "fast" APK right from this example, then run an alternating ABBA comparison with filmstrip screenshots and Turkish output:
+Build a simulated "slow" APK and a "fast" APK right from this example, then run a sequential Before → After comparison with filmstrip screenshots and Turkish output:
 
 ```bash
 # Build simulated "before" (1800 ms delay) and "after" (300 ms delay) APKs
@@ -71,7 +71,7 @@ cp build/app/outputs/flutter-apk/app-release.apk before.apk
 flutter build apk --release --dart-define=SIMULATED_DELAY_MS=300
 cp build/app/outputs/flutter-apk/app-release.apk after.apk
 
-# Run alternating ABBA A/B comparison (auto uninstall + install between switches)
+# Run sequential Before → After comparison (finishes all Before runs, then switches once to After)
 dart run cold_start_tracer compare \
   --before before.apk \
   --after after.apk \
