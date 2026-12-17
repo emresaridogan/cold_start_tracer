@@ -73,6 +73,12 @@ DateTime? _darwinStartTime() {
   }
 }
 
+/// Returns the `sysconf` name constant for `_SC_CLK_TCK`.
+///
+/// Android's Bionic defines `_SC_CLK_TCK = 0x0006` (whereas `0x0002` is
+/// `_SC_BC_DIM_MAX = 2048`), while Linux glibc/musl define `_SC_CLK_TCK = 2`.
+int linuxScClkTck({required bool isAndroid}) => isAndroid ? 6 : 2;
+
 DateTime? _linuxStartTime() {
   final startTicks = parseProcStatStartTicks(
     File('/proc/self/stat').readAsStringSync(),
@@ -89,7 +95,7 @@ DateTime? _linuxStartTime() {
     int Function(int, Pointer<Long>)
   >('clock_gettime');
 
-  const scClkTck = 2; // _SC_CLK_TCK on glibc and bionic.
+  final scClkTck = linuxScClkTck(isAndroid: Platform.isAndroid);
   const clockBoottime = 7; // Same clock base as /proc starttime.
   final ticksPerSecond = sysconf(scClkTck);
   final timespec = libc.alloc<Long>(2 * sizeOf<Long>());

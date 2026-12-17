@@ -221,6 +221,11 @@ void main() {
     expect(parseProcStatStartTicks(stat), 987654);
   });
 
+  test('uses platform-specific _SC_CLK_TCK constant for Android vs Linux', () {
+    expect(linuxScClkTck(isAndroid: true), 6);
+    expect(linuxScClkTck(isAndroid: false), 2);
+  });
+
   test('budget reports missing and exceeded metrics', () {
     tracer
       ..endSpan(tracer.startSpan(name: 'boot', phase: ColdStartPhase.bootstrap))
