@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../core/cold_start_anomaly.dart';
+import '../core/cold_start_phase.dart';
 import '../core/cold_start_report.dart';
 import '../core/trace_span.dart';
 
@@ -52,6 +54,139 @@ final class ColdStartJsonExporter {
     }
     const encoder = JsonEncoder.withIndent('  ');
     return encoder.convert(map);
+  }
+
+  /// Parses a [ColdStartReport] from a JSON map produced by [toJsonMap].
+  ColdStartReport fromJsonMap(Map<String, Object?> map) {
+    final sessionStart = map[_keySessionStartIso];
+    if (sessionStart is! String || sessionStart.isEmpty) {
+      throw const FormatException(
+        'Missing or invalid "sessionStartTimestampIso" field.',
+      );
+    }
+
+    final rawSpans = map[_keySpans];
+    final spans = <TraceSpan>[];
+    if (rawSpans is List<Object?>) {
+      for (final entry in rawSpans) {
+        if (entry is! Map<Object?, Object?>) {
+          throw const FormatException('Invalid span entry in "spans" list.');
+        }
+        spans.add(_spanFromMap(_stringKeyedMap(entry)));
+      }
+    } else if (rawSpans != null) {
+      throw const FormatException('Invalid "spans" field: expected a list.');
+    }
+
+    final rawAnomalies = map[_keyAnomalies];
+    final anomalies = <ColdStartAnomaly>{};
+    if (rawAnomalies is List<Object?>) {
+      for (final item in rawAnomalies) {
+        if (item is String) {
+          final parsed = _parseAnomaly(item);
+          if (parsed != null) anomalies.add(parsed);
+        }
+      }
+    }
+
+    final totalDurationMs = _optionalDouble(map[_keyTotalDurationMs]) ?? 0.0;
+    final truncatedRaw = map[_keyTruncatedCount];
+    final truncatedCount = truncatedRaw is num ? truncatedRaw.toInt() : 0;
+
+    return ColdStartReport(
+      sessionStartTimestampIso: sessionStart,
+      preMainMs: _optionalDouble(map[_keyPreMainMs]),
+      ttidMs: _optionalDouble(map[_keyTtidMs]),
+      ttfdMs: _optionalDouble(map[_keyTtfdMs]),
+      totalDurationMs: totalDurationMs,
+      spans: List<TraceSpan>.unmodifiable(spans),
+      anomalies: Set<ColdStartAnomaly>.unmodifiable(anomalies),
+      truncatedCount: truncatedCount,
+    );
+  }
+
+  /// Parses a [ColdStartReport] from a JSON string.
+  ColdStartReport fromJsonString(String source) {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<Object?, Object?>) {
+      throw const FormatException(
+        'Expected a JSON object for ColdStartReport.',
+      );
+    }
+    return fromJsonMap(_stringKeyedMap(decoded));
+  }
+
+  TraceSpan _spanFromMap(Map<String, Object?> map) {
+    final id = map[_keySpanId];
+    final name = map[_keySpanName];
+    final phaseRaw = map[_keySpanPhase];
+    final startMs = _optionalDouble(map[_keySpanStartMs]);
+    final statusRaw = map[_keySpanStatus];
+
+    if (id is! String ||
+        name is! String ||
+        phaseRaw is! String ||
+        startMs == null ||
+        statusRaw is! String) {
+      throw const FormatException('Missing required fields on TraceSpan.');
+    }
+
+    final phase = _parsePhase(phaseRaw);
+    final status = _parseStatus(statusRaw);
+    final rawMeta = map[_keySpanMetadata];
+    final metadata = <String, String>{};
+    if (rawMeta is Map<Object?, Object?>) {
+      for (final entry in rawMeta.entries) {
+        if (entry.key is String && entry.value != null) {
+          metadata[entry.key! as String] = entry.value.toString();
+        }
+      }
+    }
+
+    return TraceSpan(
+      id: id,
+      name: name,
+      phase: phase,
+      startMs: startMs,
+      endMs: _optionalDouble(map[_keySpanEndMs]),
+      durationMs: _optionalDouble(map[_keySpanDurationMs]),
+      status: status,
+      metadata: Map<String, String>.unmodifiable(metadata),
+    );
+  }
+
+  static Map<String, Object?> _stringKeyedMap(Map<Object?, Object?> raw) {
+    return <String, Object?>{
+      for (final entry in raw.entries)
+        if (entry.key is String) entry.key! as String: entry.value,
+    };
+  }
+
+  static double? _optionalDouble(Object? value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    throw FormatException('Expected numeric value, got $value.');
+  }
+
+  static ColdStartAnomaly? _parseAnomaly(String raw) {
+    for (final value in ColdStartAnomaly.values) {
+      if (value.name == raw) return value;
+    }
+    return null;
+  }
+
+  static ColdStartPhase _parsePhase(String raw) {
+    for (final value in ColdStartPhase.values) {
+      if (value.name == raw) return value;
+    }
+    return ColdStartPhase.custom;
+  }
+
+  static TraceSpanStatus _parseStatus(String raw) {
+    for (final value in TraceSpanStatus.values) {
+      if (value.name == raw) return value;
+    }
+    return TraceSpanStatus.completed;
   }
 
   Map<String, Object?> _spanToMap(TraceSpan span) {

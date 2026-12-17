@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'dart:developer' as developer;
 import 'dart:math' as math;
 
+import '../cli/cli_log_protocol.dart';
+import '../export/cold_start_json_exporter.dart';
 import '../process_start/process_start_probe.dart';
 import 'cold_start_anomaly.dart';
 import 'cold_start_phase.dart';
@@ -21,20 +23,39 @@ import 'tracer_limits.dart';
 /// view (debug/profile builds; no-op in release).
 class ColdStartTracer {
   /// Creates a tracer.
+  ///
+  /// When the app is compiled with `--dart-define=COLD_START_TRACER_CLI=true`
+  /// (or [emitCliReports] is `true`), milestone reports are emitted to
+  /// [cliLogSink] (defaults to `print`) so the `cold_start_tracer` CLI can
+  /// capture them automatically without extra application code.
   ColdStartTracer({
     ProcessStartProbe processStartProbe = const PlatformProcessStartProbe(),
     int maxSpans = TracerLimits.maxSpanCount,
     bool emitTimelineEvents = true,
+    bool? emitCliReports,
+    void Function(String line)? cliLogSink,
   }) : _processStartProbe = processStartProbe,
        _maxSpans = math.max(1, maxSpans),
-       _emitTimelineEvents = emitTimelineEvents;
+       _emitTimelineEvents = emitTimelineEvents,
+       _emitCliReports = emitCliReports ?? _cliEnabledFromEnv,
+       _cliLogSink = cliLogSink ?? _defaultCliLogSink;
 
   static const String _timelineKey = 'cold_start';
+  static const bool _cliEnabledFromEnv = bool.fromEnvironment(
+    'COLD_START_TRACER_CLI',
+  );
+
+  static void _defaultCliLogSink(String line) {
+    // ignore: avoid_print
+    print(line);
+  }
 
   final Stopwatch _stopwatch = Stopwatch();
   final ProcessStartProbe _processStartProbe;
   final int _maxSpans;
   final bool _emitTimelineEvents;
+  final bool _emitCliReports;
+  final void Function(String line) _cliLogSink;
   final ListQueue<TraceSpan> _completedSpans = ListQueue<TraceSpan>();
   final Map<String, TraceSpan> _runningSpans = <String, TraceSpan>{};
   final Map<String, developer.TimelineTask> _timelineTasks =
@@ -45,6 +66,7 @@ class ColdStartTracer {
 
   DateTime _sessionStart = DateTime.now();
   int _lastSpanNumber = 0;
+  int _cliSequence = 0;
   int _truncatedCount = 0;
   double? _ttidMs;
   double? _ttfdMs;
@@ -68,6 +90,7 @@ class ColdStartTracer {
       _hasResolvedPreMain = true;
       _resolvePreMainDuration();
     }
+    _emitCliStart();
     _emitReport();
   }
 
@@ -173,6 +196,7 @@ class ColdStartTracer {
     if (_isDisposed || _ttidMs != null) return;
     _ttidMs = _recordMilestone(ColdStartPhase.ttid, spanName, at);
     _emitReport();
+    _emitCliSnapshot(CliReportEvent.ttid);
   }
 
   /// Records TTFD once, at wall-clock [at] (defaults to now).
@@ -180,6 +204,7 @@ class ColdStartTracer {
     if (_isDisposed || _ttfdMs != null) return;
     _ttfdMs = _recordMilestone(ColdStartPhase.ttfd, spanName, at);
     _emitReport();
+    _emitCliSnapshot(CliReportEvent.ttfd);
   }
 
   /// Flags the current session as unreliable.
@@ -329,5 +354,34 @@ class ColdStartTracer {
   void _emitReport() {
     if (_isDisposed || _reportController.isClosed) return;
     _reportController.add(getReport());
+  }
+
+  void _emitCliStart() {
+    if (!_emitCliReports || _isDisposed) return;
+    try {
+      _cliLogSink(CliLogProtocol.startMarker);
+    } catch (_) {
+      // Never throw during app startup.
+    }
+  }
+
+  void _emitCliSnapshot(CliReportEvent event) {
+    if (!_emitCliReports || _isDisposed) return;
+    try {
+      final compactJson = const ColdStartJsonExporter().toJsonString(
+        getReport(),
+        pretty: false,
+      );
+      final lines = CliLogProtocol.encodeReport(
+        event: event,
+        sequence: ++_cliSequence,
+        compactJson: compactJson,
+      );
+      for (final line in lines) {
+        _cliLogSink(line);
+      }
+    } catch (_) {
+      // Never throw during app startup.
+    }
   }
 }
