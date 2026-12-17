@@ -1,8 +1,8 @@
 name: cold_start_tracer
 description: >-
-  True cold start, TTID and TTFD for Flutter in pure Dart: process-start timing
-  without native code, raster-accurate frames, span waterfalls, Perfetto export
-  and CI budgets.
+  True cold start, TTID & TTFD for Flutter in pure Dart: pre-main timing
+  without native code, Android CLI, offline HTML & A/B filmstrip reports,
+  Perfetto and CI budgets.
 version: 0.1.0
 repository: https://github.com/emresaridogan/cold_start_tracer
 issue_tracker: https://github.com/emresaridogan/cold_start_tracer/issues
@@ -25,3 +25,6 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   flutter_test:
     sdk: flutter
+
+executables:
+  cold_start_tracer:
