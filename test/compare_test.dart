@@ -170,6 +170,123 @@ void main() {
       );
       expect(res.visualTtfdMs, isNull);
     });
+
+    // Helper: 16x32 synthetic frames simulating realistic splash vs rich UI.
+    List<int> makeBlank(int fill) => List<int>.filled(16 * 32, fill);
+
+    List<int> makeSplash(int bg) {
+      final f = makeBlank(bg);
+      // Small centered logo in middle rows only (1-2 vertical bands).
+      for (var y = 14; y < 18; y++) {
+        for (var x = 5; x < 11; x++) {
+          f[y * 16 + x] = (x + y).isEven ? 245 : 30;
+        }
+      }
+      return f;
+    }
+
+    List<int> makeRichHome({int bannerShift = 0, bool tinyAnim = false}) {
+      final f = makeBlank(220);
+      // Full-screen rich UI across all 8 vertical bands (header, hero, cards, nav).
+      for (var y = 0; y < 32; y++) {
+        for (var x = 0; x < 16; x++) {
+          if (y < 4) {
+            f[y * 16 + x] = (x % 3 == 0) ? 40 : 230;
+          } else if (y < 12) {
+            // Hero banner area (~25% of screen).
+            f[y * 16 + x] = ((x + y + bannerShift) % 2 == 0) ? 55 : 190;
+          } else if (y < 28) {
+            // Cards grid.
+            f[y * 16 + x] = ((x ~/ 2 + y ~/ 2) % 2 == 0) ? 80 : 210;
+          } else {
+            // Bottom navigation bar.
+            f[y * 16 + x] = (x % 4 == 0) ? 35 : 235;
+          }
+        }
+      }
+      if (tinyAnim) {
+        // Subtle 5% animated widget / shimmer near top right.
+        for (var y = 5; y < 8; y++) {
+          for (var x = 8; x < 15; x++) {
+            f[y * 16 + x] = 15;
+          }
+        }
+      }
+      return f;
+    }
+
+    test('ignores subtle animation or late blank frame after home settles', () {
+      final home = makeBlank(15);
+      final whiteSplash = makeSplash(250);
+      final blueSplash = makeSplash(90);
+      final homeA = makeRichHome(tinyAnim: false);
+      final homeB = makeRichHome(tinyAnim: true);
+      final blankTrailing = makeBlank(248);
+
+      // Launch at 0.5s -> Home screen settles at 4.0s (3.5s after launch),
+      // tiny 5% animation flickers at 5.0s/6.0s, then blank frame at 6.5s.
+      final res = detectVisualLaunchAndTtfd(
+        frames: [
+          home,
+          whiteSplash,
+          blueSplash,
+          homeA,
+          homeB,
+          homeA,
+          blankTrailing,
+        ],
+        timestampsSec: const [0.0, 0.5, 2.0, 4.0, 5.0, 6.0, 6.5],
+        expectedLaunchSec: 0.4,
+        frameWidth: 16,
+        frameHeight: 32,
+      );
+      expect(res.launchStartSec, closeTo(0.5, 0.001));
+      expect(res.visualTtfdMs, closeTo(3500, 1));
+    });
+
+    test('does not mistake a 4-second static splash for TTFD', () {
+      final home = makeBlank(15);
+      final blueSplash = makeSplash(90);
+      final richHome = makeRichHome();
+
+      // Launch at 0.5s -> static blue splash for 4.5s -> rich home at 6.5s (6000ms).
+      final res = detectVisualLaunchAndTtfd(
+        frames: [
+          home,
+          blueSplash,
+          blueSplash,
+          blueSplash,
+          blueSplash,
+          richHome,
+          richHome,
+        ],
+        timestampsSec: const [0.0, 0.5, 2.0, 3.5, 5.0, 6.5, 7.5],
+        expectedLaunchSec: 0.4,
+        frameWidth: 16,
+        frameHeight: 32,
+      );
+      expect(res.launchStartSec, closeTo(0.5, 0.001));
+      expect(res.visualTtfdMs, closeTo(6000, 1));
+    });
+
+    test('handles hero banner carousel sliding after home settled', () {
+      final home = makeBlank(15);
+      final splash = makeSplash(90);
+      final banner1 = makeRichHome(bannerShift: 0);
+      final banner2 = makeRichHome(bannerShift: 1);
+
+      // Launch at 0.5s -> Home settles with banner1 at 3.5s (3000ms) ->
+      // banner rotates at 6.0s -> TTFD should stay 3000ms.
+      final res = detectVisualLaunchAndTtfd(
+        frames: [home, splash, banner1, banner1, banner2, banner2],
+        timestampsSec: const [0.0, 0.5, 3.5, 5.0, 6.0, 7.5],
+        expectedLaunchSec: 0.4,
+        frameWidth: 16,
+        frameHeight: 32,
+      );
+      expect(res.launchStartSec, closeTo(0.5, 0.001));
+      expect(res.visualTtfdMs, closeTo(3000, 1));
+    });
   });
 
   group('ColdStartComparisonHtmlExporter', () {
@@ -292,6 +409,7 @@ void main() {
           settleDelay: Duration.zero,
           basicDetectGrace: const Duration(milliseconds: 5),
           preRecordDelay: Duration.zero,
+          postRecordBuffer: Duration.zero,
         );
 
         final result = await executor.execute(

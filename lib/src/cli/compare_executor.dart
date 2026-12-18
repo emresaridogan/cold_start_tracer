@@ -55,12 +55,14 @@ final class CompareExecutor {
     Duration settleDelay = const Duration(milliseconds: 500),
     Duration basicDetectGrace = const Duration(milliseconds: 3000),
     Duration preRecordDelay = const Duration(milliseconds: 350),
+    Duration postRecordBuffer = const Duration(milliseconds: 1200),
   }) : _benchmarkExecutor = BenchmarkExecutor(
          adb: adb,
          screenAnalyzer: screenAnalyzer,
          settleDelay: settleDelay,
          basicDetectGrace: basicDetectGrace,
          preRecordDelay: preRecordDelay,
+         postRecordBuffer: postRecordBuffer,
        );
 
   /// ADB client.

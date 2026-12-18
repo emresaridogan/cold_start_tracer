@@ -841,7 +841,7 @@ table.cmp-table {
     return sorted;
   }
 
-  function findFrameForOffset(run, targetMs) {
+  function findFrameForOffset(run, targetMs, ttfdMs) {
     const list = (run && Array.isArray(run.filmstrip)) ? run.filmstrip : [];
     if (list.length === 0) return null;
     let best = null;
@@ -853,7 +853,14 @@ table.cmp-table {
         best = f;
       }
     }
-    return best;
+    if (best) return best;
+    // If the recording stopped earlier after the screen already settled (VFR),
+    // hold the final settled frame rather than showing a blank gap.
+    const last = list[list.length - 1];
+    if (last && targetMs > last.offsetMs && (ttfdMs == null || last.offsetMs >= ttfdMs - 25)) {
+      return last;
+    }
+    return null;
   }
 
   function renderStripRow(side, bench, runList, selectedIdx, labelText, offsets) {
@@ -898,7 +905,7 @@ table.cmp-table {
 
     html += '<div class="strip-frames" style="--frame-w:' + frameWidth + 'px">';
     for (const offsetMs of offsets) {
-      const frame = findFrameForOffset(run, offsetMs);
+      const frame = findFrameForOffset(run, offsetMs, ttfd);
       const isSettled = ttfd != null && offsetMs >= (ttfd - 25);
       html += '<div class="frame-col">';
       if (frame) {
@@ -996,10 +1003,10 @@ table.cmp-table {
     const offsetMs = state.modalOffsetMs;
     const bRun = beforeRuns[state.beforeIdx];
     const aRun = afterRuns[state.afterIdx];
-    const bFrame = findFrameForOffset(bRun, offsetMs);
-    const aFrame = findFrameForOffset(aRun, offsetMs);
     const bTtfd = runTtfdMs(before, bRun);
     const aTtfd = runTtfdMs(after, aRun);
+    const bFrame = findFrameForOffset(bRun, offsetMs, bTtfd);
+    const aFrame = findFrameForOffset(aRun, offsetMs, aTtfd);
     const bSettled = bTtfd != null && offsetMs >= (bTtfd - 25);
     const aSettled = aTtfd != null && offsetMs >= (aTtfd - 25);
 

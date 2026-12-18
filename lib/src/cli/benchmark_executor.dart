@@ -39,6 +39,7 @@ final class BenchmarkExecutor {
     this.settleDelay = const Duration(milliseconds: 500),
     this.basicDetectGrace = const Duration(milliseconds: 3000),
     this.preRecordDelay = const Duration(milliseconds: 350),
+    this.postRecordBuffer = const Duration(milliseconds: 1200),
   }) : _screenAnalyzer = screenAnalyzer ?? NativeScreenRecordingAnalyzer();
 
   /// ADB client used to control the target Android device.
@@ -56,6 +57,10 @@ final class BenchmarkExecutor {
   /// Brief warm-up delay after starting `screenrecord` so Home baseline frames
   /// are captured before `am start -W`.
   final Duration preRecordDelay;
+
+  /// Extra tail buffer added to screen recording wait so the MP4 covers the
+  /// full `recordSeconds` window even after encoder spin-up delay.
+  final Duration postRecordBuffer;
 
   LogcatSession? _activeLogcat;
   ScreenRecordSession? _activeScreenRecord;
@@ -389,11 +394,14 @@ final class BenchmarkExecutor {
       }
 
       // If screen recording is active, wait until the configured recordSeconds
-      // window has elapsed after launch, then pull and analyze frames.
+      // window (+ tail buffer) has elapsed after launch, then pull & analyze.
       ScreenRecordingAnalysis analysis = const ScreenRecordingAnalysis();
       if (screenRec != null && !_cancelled) {
         final targetDurationMs =
-            (launchOffsetMs + recordSeconds * 1000.0).round();
+            (launchOffsetMs +
+                    recordSeconds * 1000.0 +
+                    postRecordBuffer.inMilliseconds)
+                .round();
         final remainingRecordMs =
             targetDurationMs - recordWatch.elapsedMilliseconds;
         if (remainingRecordMs > 0) {

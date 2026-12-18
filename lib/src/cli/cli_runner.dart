@@ -30,6 +30,7 @@ final class CliRunner {
     Duration settleDelay = const Duration(milliseconds: 500),
     Duration basicDetectGrace = const Duration(milliseconds: 3000),
     Duration preRecordDelay = const Duration(milliseconds: 350),
+    Duration postRecordBuffer = const Duration(milliseconds: 1200),
   }) : _adbClient = adbClient,
        _screenAnalyzer = screenAnalyzer,
        _out = out ?? stdout,
@@ -38,7 +39,8 @@ final class CliRunner {
        _environment = environment ?? Platform.environment,
        _settleDelay = settleDelay,
        _basicDetectGrace = basicDetectGrace,
-       _preRecordDelay = preRecordDelay;
+       _preRecordDelay = preRecordDelay,
+       _postRecordBuffer = postRecordBuffer;
 
   final AdbClient? _adbClient;
   final ScreenRecordingAnalyzer? _screenAnalyzer;
@@ -49,6 +51,7 @@ final class CliRunner {
   final Duration _settleDelay;
   final Duration _basicDetectGrace;
   final Duration _preRecordDelay;
+  final Duration _postRecordBuffer;
 
   BenchmarkExecutor? _activeExecutor;
   CompareExecutor? _activeCompareExecutor;
@@ -352,6 +355,7 @@ final class CliRunner {
         settleDelay: _settleDelay,
         basicDetectGrace: _basicDetectGrace,
         preRecordDelay: _preRecordDelay,
+        postRecordBuffer: _postRecordBuffer,
       );
       _activeCompareExecutor = executor;
 
@@ -556,6 +560,7 @@ final class CliRunner {
         settleDelay: _settleDelay,
         basicDetectGrace: _basicDetectGrace,
         preRecordDelay: _preRecordDelay,
+        postRecordBuffer: _postRecordBuffer,
       );
       _activeExecutor = executor;
       final benchmark = await executor.execute(
